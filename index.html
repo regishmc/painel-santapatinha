@@ -286,6 +286,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .banco-tag { font-weight: 700; }
 .banco-tag.stone { color: #0d5c33; }
 .banco-tag.pagbank { color: #8a6d00; }
+.banco-tag.mercadopago { color: #0b5fa5; }
 
 /* Reclassificar lancamento (so no painel web; senha conferida no servidor). */
 .reclass-btn {
@@ -646,7 +647,8 @@ h1, h2, h3, h4, p { margin: 0; }
     <option value="view-fase3">Fase 3 - Relatório Julho.26</option>
     <option value="view-fase4">Fase 4 - Relatório Agosto.26</option>
     <option value="view-fase5">Fase 5 - Relatório Setembro.26</option>
-    <option value="view-fase6" selected>Fase 6 - Relatório Outubro.26</option>
+    <option value="view-fase6">Fase 6 - Relatório Outubro.26</option>
+    <option value="view-fase7" selected>Fase 7 - Relatório Novembro.26</option>
   </select>
 </div>
 
@@ -680,6 +682,7 @@ h1, h2, h3, h4, p { margin: 0; }
         <option value="">Todos</option>
         <option value="stone">Stone</option>
         <option value="pagbank">PagBank</option>
+        <option value="mercadopago">Mercado Pago</option>
       </select>
     </div>
     <div class="filter-group filter-search">
@@ -729,7 +732,7 @@ h1, h2, h3, h4, p { margin: 0; }
     </div>
     <div class="card chart-card">
       <h3>Receita, despesa e resultado</h3>
-      <p class="subtitle" id="trend-subtitle">Combinado (PagBank + Stone).</p>
+      <p class="subtitle" id="trend-subtitle">Combinado (Stone, PagBank e Mercado Pago).</p>
       <div class="chart-box" id="trend-chart"></div>
     </div>
     <div class="card chart-card">
@@ -792,7 +795,7 @@ h1, h2, h3, h4, p { margin: 0; }
 <div class="main hidden" id="view-diario">
   <div class="page-header">
     <h1>Receita por dia</h1>
-    <p class="subtitle">Quanto entrou em cada dia do mês (extratos Stone + PagBank, grupo Receitas da DRE) e a comparação com outro mês. Dias úteis = terça a sábado, sem feriados nacionais.</p>
+    <p class="subtitle">Quanto entrou em cada dia do mês (extratos Stone, PagBank e Mercado Pago, grupo Receitas da DRE) e a comparação com outro mês. Dias úteis = terça a sábado, sem feriados nacionais.</p>
   </div>
   <div class="card filters-bar diario-filtros">
     <div class="filter-group"><label for="diario-mes-a">Mês</label><select id="diario-mes-a"></select></div>
@@ -880,6 +883,8 @@ h1, h2, h3, h4, p { margin: 0; }
 <div class="main hidden report-view" id="view-fase5" data-fase="fase5"><div class="report-loading">Carregando relatório…</div></div>
 
 <div class="main hidden report-view" id="view-fase6" data-fase="fase6"><div class="report-loading">Carregando relatório…</div></div>
+
+<div class="main hidden report-view" id="view-fase7" data-fase="fase7"><div class="report-loading">Carregando relatório…</div></div>
 
 <script>
 (function () {
@@ -1374,12 +1379,12 @@ function initDashboard(DATA) {
         var b = groupBucket(t, g);
         return acc + (b ? b.amount_minor : 0);
       }, 0);
-      var carla = linhaBucket(t, "Despesas", "Pessoais", window.__PROLABORE__);
+      var prolabLinha = linhaBucket(t, "Despesas", "Pessoais", window.__PROLABORE__);
       revenue.push((r / 100).toFixed(2));
       despesaTotal.push((d / 100).toFixed(2));
       lucroLiquido.push((t.lucro_liquido_minor / 100).toFixed(2));
       lucroAjustado.push((t.lucro_ajustado_minor / 100).toFixed(2));
-      prolabore.push((Math.abs(carla ? carla.amount_minor : 0) / 100).toFixed(2));
+      prolabore.push((Math.abs(prolabLinha ? prolabLinha.amount_minor : 0) / 100).toFixed(2));
     });
     trendChart.setOption({
       tooltip: { trigger: "axis", valueFormatter: function (v) { return Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); } },
@@ -1686,7 +1691,7 @@ function initDashboard(DATA) {
             var items = b ? b.transactions : [];
             if (!items.length) return "";
             return "<strong>" + monthLabel(m) + ":</strong><br>" + items.map(function (it) {
-              var bancoTag = it.banco ? ' <span class="banco-tag ' + it.banco + '">[' + it.banco.toUpperCase() + "]</span>" : "";
+              var bancoTag = it.banco ? ' <span class="banco-tag ' + it.banco + '">[' + (it.banco === "mercadopago" ? "MERCADO PAGO" : it.banco.toUpperCase()) + "]</span>" : "";
               // Reclassificar: so no painel web (login + senha no servidor), so linhas do Extrato
               // (tem "row"; itens do cartao nao tem) e so despesas.
               var podeReclass = window.__reclassificarWeb && it.row && it.amount_minor < 0 && reclassOpcoes.length;
@@ -2405,7 +2410,7 @@ function initDashboard(DATA) {
     document.getElementById("period-subtitle").textContent =
       "Mês de referência (KPIs e Sankey): " + monthLabel(currentKey) +
       (currentTree.audited_in_planilha ? " (auditado na planilha)." : " (ainda não auditado na planilha original).") +
-      " Fontes: PagBank + Stone (conta corrente + rendimentos de investimento).";
+      " Fontes: Stone (conta corrente + rendimentos de investimento), PagBank e Mercado Pago.";
     document.getElementById("trend-subtitle").textContent =
       monthLabel(monthsToShow[0]) + " a " + monthLabel(monthsToShow[monthsToShow.length - 1]) + ", combinado (PagBank + Stone).";
     document.getElementById("table-toolbar-note").textContent =
@@ -2421,7 +2426,7 @@ function initDashboard(DATA) {
     var classifFilterActive = !!(filters.classifGroup && filters.classif);
     var noteParts = [];
     if (classifFilterActive) noteParts.push('categoria "' + filters.classif + '"');
-    if (filters.banco) noteParts.push("banco " + filters.banco.toUpperCase());
+    if (filters.banco) noteParts.push("banco " + (filters.banco === "mercadopago" ? "MERCADO PAGO" : filters.banco.toUpperCase()));
     if (filters.search) noteParts.push('busca "' + filters.search + '"');
     var noteEl = document.getElementById("active-filter-note");
     if (noteParts.length) {
@@ -2657,7 +2662,7 @@ function initDashboard(DATA) {
     var pess = classifBucket(cur, "Despesas", "Pessoais");
     if (pess && receita) {
       var shPess = -pess.amount_minor / receita * 100;
-      var carla = linhaBucket(cur, "Despesas", "Pessoais", window.__PROLABORE__);
+      var prolabLinha = linhaBucket(cur, "Despesas", "Pessoais", window.__PROLABORE__);
       var idx = months.indexOf(currentKey);
       var ant = months.slice(Math.max(0, idx - 3), idx).map(function (m) {
         var b = linhaBucket(treeFor(m), "Despesas", "Pessoais", window.__PROLABORE__);
@@ -2665,7 +2670,7 @@ function initDashboard(DATA) {
       });
       var media = ant.length ? ant.reduce(function (a, b) { return a + b; }, 0) / ant.length : null;
       var txtP = "Despesas pessoais somaram " + brlAbs(pess.amount_minor) + " (" + fmtPct(shPess) + " da receita)" +
-        (carla ? "; pró-labore de " + brlAbs(carla.amount_minor) + (media ? " vs média de " + fmtBRL(media) + " nos 3 meses anteriores" : "") : "") + ".";
+        (prolabLinha ? "; pró-labore de " + brlAbs(prolabLinha.amount_minor) + (media ? " vs média de " + fmtBRL(media) + " nos 3 meses anteriores" : "") : "") + ".";
       (shPess >= 35 ? atencao : destaques).push(txtP);
     }
 
@@ -2791,7 +2796,7 @@ function initDashboard(DATA) {
 
 
 (function () {
-  var API = "https://script.google.com/macros/s/AKfycbwcAFbaid_JS3-GoCy3uEhpBOE47lm6jEuajo-VQanCXlhuBf4PPl2kIa4GZlsxFqRt/exec";
+  var API = "https://script.google.com/macros/s/AKfycbwJVT6uqNEPbNC9E_TdNVSmQ6eV70_fAtaf5_p3UbfHN8C_u1zrGW4wlxygtwzt2vGEPA/exec";
   var CHAVE = 'sp_painel_token';
   var memoria = null;
   function lerToken() { try { return localStorage.getItem(CHAVE) || memoria; } catch (e) { return memoria; } }
