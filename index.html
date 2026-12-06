@@ -2429,7 +2429,7 @@ function initDashboard(DATA) {
       var tc = taxaDe(r.cred) || 0;
       var pago = ["deb", "debElo", "cred", "credElo", "parc", "pag"].reduce(function (s, kk) { return s + r[kk].G - r[kk].R; }, 0) + (tc ? r.nao.R / (1 - tc / 100) - r.nao.R : 0);
       function cel(b) { return b.n ? pctBR(taxaDe(b)) + " <small>(" + b.n + ")</small>" : "—"; }
-      var planosMaq = Object.keys(r.porPlano).filter(function (pl) { return pl !== "PagBank"; });
+      var planosMaq = Object.keys(r.porPlano).filter(function (pl) { return pl !== "PagBank" && Object.keys(r.porPlano[pl]).some(function (rot) { return rot !== "Pix na maquininha"; }); });
       if (planosMaq.length > 1) {
         // Mês com troca de maquininha: uma linha por maquininha (taxas separadas) + o total do mês.
         planosMaq.sort(function (a, b) { return (a === "Mercado Pago") - (b === "Mercado Pago"); });
