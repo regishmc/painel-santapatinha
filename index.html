@@ -823,16 +823,17 @@ h1, h2, h3, h4, p { margin: 0; }
 <div class="main hidden" id="view-taxas">
   <div class="page-header">
     <h1>Taxas de maquininha</h1>
-    <p class="subtitle">Comparativo ilustrativo entre Mercado Pago, Ton (Stone) e PagBank, com as taxas que a Santa Patinha paga hoje — calculadas a partir dos recebimentos nos extratos.</p>
+    <p class="subtitle">Mercado Pago é a maquininha em uso (desde novembro/2026; antes era a Ton, da Stone). Comparativo com Ton e PagBank e as taxas que a Santa Patinha paga hoje — medidas nos recebimentos dos extratos, atualizadas a cada fechamento.</p>
   </div>
   <div class="kpi-grid" id="taxas-kpis"></div>
 
   <div class="card chart-card taxas-card">
     <h3>Comparativo das propostas</h3>
-    <p class="subtitle">Taxa sobre o valor da venda. <b>Em destaque</b> a menor de cada linha. A última coluna é a taxa que a Santa Patinha <b>paga hoje</b> na Ton, medida nos extratos.</p>
+    <p class="subtitle">Taxa sobre o valor da venda. <b>Em destaque</b> a menor de cada linha. A última coluna é a taxa que a Santa Patinha <b>paga hoje</b> no Mercado Pago, medida nos extratos do último mês.</p>
     <div class="table-scroll-x"><table class="dre-table taxas-table" id="taxas-comparativo"></table></div>
     <div class="chart-box" id="taxas-chart"></div>
     <p class="dias-nota">PagBank parcelado: 5,59% + 2,99% ao mês (maquininha) — não dá para comparar só os 5,59% com as taxas finais dos outros, por isso fica fora do gráfico. Ton: os prints mostram só até 4 parcelas.</p>
+    <p class="dias-nota">Mercado Pago: as taxas da coluna são as da proposta negociada (débito 0,99%, crédito 3,05%, Pix na Point 0%, recebimento na hora). A tabela pública da Point (nov/2026) é bem mais cara: débito 1,99% e crédito 4,98% na hora; crédito 3,79% em 14 dias ou 3,03% em 30 dias. Point Tap (celular): débito 0,89%, crédito 3,09%.</p>
   </div>
 
   <div class="card chart-card taxas-card">
@@ -956,12 +957,40 @@ h1, h2, h3, h4, p { margin: 0; }
   });
 
   select.addEventListener('change', function () { showView(select.value); });
+
+  // Relatorios gerados pelo fechamento mensal (Fase 8 em diante): a API manda a lista junto com os
+  // dados ({fase, titulo, mes}); cada um vira uma opcao e uma area que carrega o HTML quando aberta.
+  window.__adicionarRelatorios = function (lista) {
+    if (!lista || !lista.length) return;
+    var ultimo = null;
+    lista.forEach(function (r) {
+      if (!r || !/^fase\d+$/.test(r.fase)) return;
+      var id = 'view-' + r.fase;
+      if (!document.getElementById(id)) {
+        var op = document.createElement('option');
+        op.value = id;
+        op.textContent = r.titulo;
+        select.appendChild(op);
+        var views = document.querySelectorAll('.report-view');
+        var div = document.createElement('div');
+        div.className = 'main hidden report-view';
+        div.id = id;
+        div.dataset.fase = r.fase;
+        div.innerHTML = '<div class="report-loading">Carregando relatório…</div>';
+        var ref = views[views.length - 1];
+        ref.parentNode.insertBefore(div, ref.nextSibling);
+      }
+      ultimo = id;
+    });
+    if (ultimo) select.value = ultimo;   // abre no relatorio mais recente
+  };
 })();
 </script>
 
 <script>
 function initDashboard(DATA) {
   "use strict";
+  if (window.__adicionarRelatorios) window.__adicionarRelatorios(DATA.relatorios);
 
   var GROUP_ORDER = DATA.taxonomy.group_order;
   var CLASSIFICACAO_ORDER = DATA.taxonomy.classificacao_order;
@@ -2148,7 +2177,7 @@ function initDashboard(DATA) {
       ["Crédito 10x", [11.80, null, null, null, null]],
       ["Crédito 11x", [12.65, null, null, null, null]],
       ["Crédito 12x", [13.50, null, null, null, null]],
-      ["Pix na maquininha", [null, 0.99, 0.99, 0.99, null]],
+      ["Pix na maquininha", [0.00, 0.99, 0.99, 0.99, null]],
     ],
     recebimento: ["Na hora", "Próximo dia útil", "Próximo dia útil", "Na hora", "Na hora"],
   };
@@ -2158,6 +2187,43 @@ function initDashboard(DATA) {
     { nome: "Stone (plano antigo)", banco: "stone", de: "0000-00", ate: "2026-06-20", deb: [1.66, 1.67], debElo: [], cred: [3.94, 3.95], credElo: [], parc: [] },
     { nome: "PagBank", banco: "pagbank", de: "0000-00", ate: "9999-12", deb: [3.08], debElo: [], cred: [3.14, 3.15], credElo: [], parc: [] },
   ];
+  // Mercado Pago (maquininha atual): a descricao ja traz "| Debito" ou "| Credito". Taxas contratadas primeiro;
+  // as alternativas (tabela publica, parcelado) so valem com bruto bem redondo — se a taxa mudar, aparece aqui.
+  var MP_TAXAS = { deb: [0.99], cred: [3.05], parc: [4.40, 5.25, 6.10, 6.95, 7.80, 9.25, 10.10, 10.95, 11.80, 12.65, 13.50],
+    debAlt: [0.74, 0.89, 1.22, 1.25, 1.29, 1.99], credAlt: [3.02, 3.03, 3.08, 3.09, 3.10, 3.79, 3.99, 4.49, 4.98] };
+  var MP_CONTRATADA = { "Débito": 0.99, "Crédito 1x": 3.05, "Pix na maquininha": 0 };
+  function notaBruto(c) { return c % 500 === 0 ? 4 : c % 100 === 0 ? 3 : c % 50 === 0 ? 2 : c % 10 === 0 ? 1 : 0; }
+  function candMP(liq, t) {
+    var alvo = Math.round(liq * 100), base = Math.round(liq / (1 - t / 100) * 100), m = { n: -1, bruto: 0 };
+    for (var dc = -2; dc <= 2; dc++) {
+      var bc = base + dc, x = bc * (1 - t / 100);   // o Mercado Pago trunca o centavo
+      if ((Math.round(x) === alvo || Math.floor(x + 1e-6) === alvo) && notaBruto(bc) > m.n) m = { n: notaBruto(bc), bruto: bc / 100 };
+    }
+    return m;
+  }
+  function inferirTaxaMP(liq, desc) {
+    var deb = /\|\s*D[ée]bito/i.test(desc), cred = /\|\s*Cr[ée]dito/i.test(desc);
+    var listas = deb ? [["deb", MP_TAXAS.deb, 1], ["deb", MP_TAXAS.debAlt, 3]]
+      : cred ? [["cred", MP_TAXAS.cred, 1], ["parc", MP_TAXAS.parc, 3], ["cred", MP_TAXAS.credAlt, 3]]
+      : [["deb", MP_TAXAS.deb, 1], ["cred", MP_TAXAS.cred, 1]];
+    var melhor = null;
+    listas.forEach(function (l) {
+      if (melhor && melhor.contratada && l[2] !== 1) return;
+      l[1].forEach(function (t) {
+        var c = candMP(liq, t);
+        if (c.n >= l[2] && (!melhor || c.n > melhor.n)) melhor = { plano: "Mercado Pago", tipo: l[0], taxa: t, bruto: c.bruto, n: c.n, contratada: l[2] === 1,
+          parcelas: l[0] === "parc" ? MP_TAXAS.parc.indexOf(t) + 2 : 0 };
+      });
+    });
+    return melhor;
+  }
+  function rotuloModalidade(f) {
+    if (f.tipo === "deb") return "Débito";
+    if (f.tipo === "debElo") return "Débito Elo";
+    if (f.tipo === "cred") return "Crédito 1x";
+    if (f.tipo === "credElo") return "Crédito 1x Elo";
+    return f.parcelas ? "Crédito " + f.parcelas + "x" : "Crédito parcelado";
+  }
   function pctBR(v, casas) { return v === null || v === undefined || isNaN(v) ? "—" : v.toFixed(casas === undefined ? 2 : casas).replace(".", ",") + "%"; }
   function inferirTaxa(valor, banco, data) {
     var melhor = null;
@@ -2177,21 +2243,34 @@ function initDashboard(DATA) {
     if (taxasCache) return taxasCache;
     var porMes = {};
     months.forEach(function (m) {
-      var r = { planos: {}, deb: { G: 0, R: 0, n: 0 }, debElo: { G: 0, R: 0, n: 0 }, cred: { G: 0, R: 0, n: 0 }, credElo: { G: 0, R: 0, n: 0 },
+      var r = { planos: {}, porPlano: {}, inicioMP: null, deb: { G: 0, R: 0, n: 0 }, debElo: { G: 0, R: 0, n: 0 }, cred: { G: 0, R: 0, n: 0 }, credElo: { G: 0, R: 0, n: 0 },
         parc: { G: 0, R: 0, n: 0 }, nao: { R: 0, n: 0 }, pix: { G: 0, tarifa: 0, n: 0 }, pag: { G: 0, R: 0, n: 0 } };
       var c = classifBucket(treeFor(m), "Receitas", "Receitas");
       var linhas = (c && c.linhas) || {};
       var pixMaqPorDia = {};
+      function noPlano(plano, rot, G, R) {
+        var pp = r.porPlano[plano] = r.porPlano[plano] || {};
+        var b = pp[rot] = pp[rot] || { G: 0, R: 0, n: 0 };
+        b.G += G; b.R += R; b.n++;
+      }
       Object.keys(linhas).forEach(function (l) {
         (linhas[l].transactions || []).forEach(function (t) {
           if (t.amount_minor <= 0) return;
           var reais = t.amount_minor / 100, desc = t.description_raw || "";
           if (/maquininha/i.test(desc)) { pixMaqPorDia[t.settled_on] = (pixMaqPorDia[t.settled_on] || 0) + reais; return; }
-          var ehCartao = /recebimento vendas|vendas - disponivel/i.test(desc);
+          var ehMP = /libera[çc][ãa]o de dinheiro/i.test(desc);
+          if (ehMP && /venda com pix/i.test(desc)) {      // Pix na Point do Mercado Pago: sem taxa (contrato)
+            r.pix.G += reais; r.pix.n++; r.planos["Mercado Pago"] = true; noPlano("Mercado Pago", "Pix na maquininha", reais, reais);
+            if (!r.inicioMP || t.settled_on < r.inicioMP) r.inicioMP = t.settled_on;
+            return;
+          }
+          var ehCartao = ehMP || /recebimento vendas|vendas - disponivel/i.test(desc);
           if (!ehCartao) return;
-          var f = inferirTaxa(reais, t.banco, t.settled_on);
+          var f = ehMP ? inferirTaxaMP(reais, desc) : inferirTaxa(reais, t.banco, t.settled_on);
+          if (ehMP && (!r.inicioMP || t.settled_on < r.inicioMP)) r.inicioMP = t.settled_on;
           if (!f) { r.nao.R += reais; r.nao.n++; return; }
           r.planos[f.plano] = true;
+          noPlano(f.plano, rotuloModalidade(f), f.bruto, reais);
           var b = f.plano === "PagBank" ? r.pag : r[f.tipo]; // PagBank em coluna propria (taxas bem diferentes)
           b.G += f.bruto; b.R += reais; b.n++;
         });
@@ -2200,7 +2279,10 @@ function initDashboard(DATA) {
       var tar = linhaBucket(treeFor(m), "Redutor Receitas", "Redutor Receitas", "Tarifas");
       ((tar && tar.transactions) || []).forEach(function (t) {
         var g = pixMaqPorDia[t.settled_on];
-        if (g && t.amount_minor < 0 && -t.amount_minor / 100 <= g * 0.012) { r.pix.G += g; r.pix.tarifa += -t.amount_minor / 100; r.pix.n++; }
+        if (g && t.amount_minor < 0 && -t.amount_minor / 100 <= g * 0.012) {
+          r.pix.G += g; r.pix.tarifa += -t.amount_minor / 100; r.pix.n++;
+          noPlano("Ton", "Pix na maquininha", g, g + t.amount_minor / 100);
+        }
       });
       porMes[m] = r;
     });
@@ -2213,9 +2295,13 @@ function initDashboard(DATA) {
     var porMes = analisarTaxas();
     var comCartao = months.filter(function (m) { var r = porMes[m]; return r.cred.n + r.deb.n + r.nao.n > 0; });
     var ult = comCartao[comCartao.length - 1];
-    var ultimos = comCartao.filter(function (m) { return porMes[m].planos["Ton"]; }).slice(-3);
-    if (!ultimos.length) ultimos = comCartao.slice(-3);
+    var ultimos = comCartao.slice(-3);
     var ru = porMes[ult];
+    var planoAtual = ru.planos["Mercado Pago"] ? "Mercado Pago" : ru.planos["Ton"] ? "Ton" : (Object.keys(ru.planos)[0] || "Mercado Pago");
+    var ppAtual = ru.porPlano[planoAtual] || {};
+    var inicioMP = null;
+    comCartao.forEach(function (m) { var x = porMes[m].inicioMP; if (x && (!inicioMP || x < inicioMP)) inicioMP = x; });
+    function dataBR(d) { return d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : ""; }
 
     // Volume medio mensal (valor cheio) dos ultimos meses no plano atual.
     var vol = { deb: 0, debElo: 0, cred: 0, credElo: 0, parc: 0, pagoHoje: 0 };
@@ -2232,18 +2318,25 @@ function initDashboard(DATA) {
     function custo(tx) {
       return vol.deb * tx.deb / 100 + vol.debElo * tx.debElo / 100 + vol.cred * tx.cred / 100 + vol.credElo * tx.credElo / 100 + vol.parc * tx.parc / 100;
     }
-    // Taxa media do parcelado que a Ton cobrou de fato nesses meses (se nao houve, 6,99%).
-    var parcG = 0, parcR = 0;
-    ultimos.forEach(function (m) { parcG += porMes[m].parc.G; parcR += porMes[m].parc.R; });
-    var parcTon = parcG ? (1 - parcR / parcG) * 100 : 6.99;
+    // Taxa media do parcelado que a Ton cobrou de fato (se nao houve, 6,99%) e a do Mercado Pago (se nao houve, 5,25% = 3x).
+    function mediaParc(plano, padrao) {
+      var G = 0, R = 0;
+      comCartao.forEach(function (m) {
+        var pp = porMes[m].porPlano[plano] || {};
+        Object.keys(pp).forEach(function (rot) { if (/^Crédito (\d+x|parcelado)$/.test(rot) && rot !== "Crédito 1x") { G += pp[rot].G; R += pp[rot].R; } });
+      });
+      return G ? (1 - R / G) * 100 : padrao;
+    }
+    var parcTon = mediaParc("Ton", 6.99), parcMP = mediaParc("Mercado Pago", 5.25);
     var cenarios = [
-      { nome: "Ton (hoje)", tx: { deb: 1.45, debElo: 2.64, cred: 3.51, credElo: 4.70, parc: parcTon }, nota: "taxas do plano atual (parcelado pela média praticada)" },
-      { nome: "Mercado Pago", tx: { deb: 0.99, debElo: 0.99, cred: 3.05, credElo: 3.05, parc: 5.25 }, nota: "Elo/Amex considerado com a mesma taxa (confirmar); parcelado pela taxa de 3x" },
-      { nome: "PagBank Tap On", tx: { deb: 0.88, debElo: 0.88, cred: 3.14, credElo: 3.14, parc: parcTon }, nota: "pelo celular; parcelado mantido igual à Ton (taxa + 2,99% a.m. não confirmada)" },
-      { nome: "PagBank maquininha", tx: { deb: 2.98, debElo: 2.98, cred: 4.99, credElo: 4.99, parc: parcTon }, nota: "parcelado mantido igual à Ton (5,59% + 2,99% a.m. não confirmado)" },
+      { nome: "Mercado Pago (hoje)", tx: { deb: 0.99, debElo: 0.99, cred: 3.05, credElo: 3.05, parc: parcMP }, nota: "proposta negociada, conferida nos extratos (Elo/Amex com a mesma taxa; parcelado pela média praticada ou 3x)" },
+      { nome: "Ton (até " + (inicioMP ? dataBR(inicioMP).slice(0, 5) : "nov") + ")", tx: { deb: 1.45, debElo: 2.64, cred: 3.51, credElo: 4.70, parc: parcTon }, nota: "plano que estava em uso (parcelado pela média praticada)" },
+      { nome: "Mercado Pago — tabela pública", tx: { deb: 1.99, debElo: 1.99, cred: 4.98, credElo: 4.98, parc: parcMP }, nota: "o que se pagaria sem a proposta (Point, recebimento na hora, nov/2026)" },
+      { nome: "PagBank Tap On", tx: { deb: 0.88, debElo: 0.88, cred: 3.14, credElo: 3.14, parc: parcMP }, nota: "pelo celular; parcelado mantido igual ao atual (taxa + 2,99% a.m. não confirmada)" },
+      { nome: "PagBank maquininha", tx: { deb: 2.98, debElo: 2.98, cred: 4.99, credElo: 4.99, parc: parcMP }, nota: "parcelado mantido igual ao atual (5,59% + 2,99% a.m. não confirmado)" },
     ];
     var custoHoje = custo(cenarios[0].tx);
-    var mp = custo(cenarios[1].tx);
+    var custoTon = custo(cenarios[1].tx);
 
     // KPIs
     function kpi(label, valor, delta, cls, grupo) {
@@ -2251,18 +2344,21 @@ function initDashboard(DATA) {
         "</div>" + (delta ? '<div class="kpi-delta ' + (cls || "") + '">' + delta + "</div>" : "") + "</div>";
     }
     var k = [];
-    k.push(kpi("Crédito à vista hoje", pctBR(taxaDe(ru.cred)), "Ton, medido em " + monthLabel(ult), ""));
-    k.push(kpi("Débito hoje", pctBR(taxaDe(ru.deb)), "Elo: " + pctBR(taxaDe(ru.debElo) || 2.64), ""));
-    k.push(kpi("Taxas de cartão por mês", fmtBRL(Math.round(vol.pagoHoje * 100)), "média de " + ultimos.map(monthLabelShort).join(", "), "down", "grp-despesas"));
-    k.push(kpi("Economia com Mercado Pago", fmtBRL(Math.round((custoHoje - mp) * 100)) + "/mês", "≈ " + fmtBRL(Math.round((custoHoje - mp) * 1200)) + " por ano", "up", "grp-lucro"));
+    var praticada = {};
+    Object.keys(ppAtual).forEach(function (rot) { praticada[rot] = taxaDe(ppAtual[rot]); });
+    // alerta: taxa medida no Mercado Pago diferente da contratada
+    var alertas = planoAtual !== "Mercado Pago" ? [] : Object.keys(MP_CONTRATADA).filter(function (rot) {
+      return praticada[rot] !== undefined && praticada[rot] !== null && Math.abs(praticada[rot] - MP_CONTRATADA[rot]) > 0.06;
+    });
+    k.push(kpi("Crédito à vista hoje", pctBR(praticada["Crédito 1x"]), planoAtual + ", medido em " + monthLabel(ult) + (alertas.length ? " — ⚠ diferente do contratado" : ""), alertas.length ? "bad" : ""));
+    k.push(kpi("Débito hoje", pctBR(praticada["Débito"]), "Pix na maquininha: " + pctBR(praticada["Pix na maquininha"]), ""));
+    k.push(kpi("Taxas de cartão pagas por mês", fmtBRL(Math.round(vol.pagoHoje * 100)), "média de " + ultimos.map(monthLabelShort).join(", "), "down", "grp-despesas"));
+    k.push(kpi("Economia do Mercado Pago × Ton", fmtBRL(Math.round((custoTon - custoHoje) * 100)) + "/mês", "≈ " + fmtBRL(Math.round((custoTon - custoHoje) * 1200)) + " por ano, no volume médio", "up", "grp-lucro"));
     document.getElementById("taxas-kpis").innerHTML = k.join("");
 
     // Tabela comparativa + coluna "praticada hoje"
-    var praticada = {
-      "Débito": taxaDe(ru.deb), "Crédito 1x": taxaDe(ru.cred), "Pix na maquininha": ru.pix.G ? ru.pix.tarifa / ru.pix.G * 100 : null,
-    };
     var tbl = "<thead><tr><th class=\"col-label\">Modalidade</th>" + PROPOSTAS.colunas.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
-      "<th>Praticada hoje (Ton)</th></tr></thead><tbody>";
+      "<th>Praticada hoje (" + planoAtual + ")</th></tr></thead><tbody>";
     PROPOSTAS.linhas.forEach(function (l) {
       var vals = l[1], min = Math.min.apply(null, vals.filter(function (v) { return v !== null; }));
       tbl += "<tr><td class=\"col-label\">" + l[0] + "</td>" + vals.map(function (v) {
@@ -2309,7 +2405,7 @@ function initDashboard(DATA) {
       "Volume médio mensal no cartão (valor cheio) em " + ultimos.map(monthLabel).join(", ") + ": débito " + fmtBRL(Math.round((vol.deb + vol.debElo) * 100)) +
       ", crédito à vista " + fmtBRL(Math.round((vol.cred + vol.credElo) * 100)) + ", parcelado " + fmtBRL(Math.round(vol.parc * 100)) +
       ". Mesmo volume aplicado a cada adquirente.";
-    var sim = "<thead><tr><th class=\"col-label\">Adquirente</th><th>Débito</th><th>Crédito à vista</th><th>Parcelado</th><th>Total por mês</th><th>vs Ton hoje</th><th>Por ano</th><th>Observação</th></tr></thead><tbody>";
+    var sim = "<thead><tr><th class=\"col-label\">Adquirente</th><th>Débito</th><th>Crédito à vista</th><th>Parcelado</th><th>Total por mês</th><th>vs hoje</th><th>Por ano</th><th>Observação</th></tr></thead><tbody>";
     cenarios.forEach(function (c, i) {
       var d = vol.deb * c.tx.deb / 100 + vol.debElo * c.tx.debElo / 100;
       var cr = vol.cred * c.tx.cred / 100 + vol.credElo * c.tx.credElo / 100;
@@ -2321,7 +2417,7 @@ function initDashboard(DATA) {
     });
     document.getElementById("taxas-sim").innerHTML = sim + "</tbody>";
     document.getElementById("taxas-sim-nota").textContent =
-      "Pix direto na chave (sem maquininha) continua sem taxa em qualquer cenário — é a forma mais barata de receber. " +
+      "Pix direto na chave e Pix na Point do Mercado Pago saem sem taxa — no Ton e no PagBank o Pix na maquininha custa 0,99%. " +
       "Recebimentos que não deu para identificar a taxa entram como crédito à vista.";
 
     // Historico das taxas praticadas
@@ -2342,7 +2438,8 @@ function initDashboard(DATA) {
     document.getElementById("taxas-historico").innerHTML = hist + "</tbody>";
     document.getElementById("taxas-historico-nota").textContent =
       "Entre parênteses, quantos recebimentos confirmaram a taxa. Até meados de junho/2026 a conta estava no plano antigo da Stone (crédito ~3,95%, débito ~1,66%); " +
-      "a partir de 16/06 os recebimentos batem com o plano Ton (crédito 3,51%, débito 1,45%, Elo 2,64%). No PagBank (jan–abr) as vendas no cartão saíram por ~3,14% (crédito) e ~3,08% (débito). " +
+      "a partir de 16/06 os recebimentos batem com o plano Ton (crédito 3,51%, débito 1,45%, Elo 2,64%)" +
+      (inicioMP ? "; desde " + dataBR(inicioMP) + " as vendas passam pela maquininha do Mercado Pago (débito 0,99%, crédito 3,05%, Pix 0%)" : "") + ". No PagBank (jan–abr) as vendas no cartão saíram por ~3,14% (crédito) e ~3,08% (débito). " +
       "O App também registra 3,51% (crédito), 1,45% (débito) e 2,64% (débito Elo) nas vendas em que a taxa foi preenchida.";
 
     // App x extratos
@@ -2368,13 +2465,12 @@ function initDashboard(DATA) {
 
     // Recomendacao por modalidade
     var rec = [
-      ["Pix", "Pix direto na chave (sem maquininha)", "0% — sempre que der, cobrar por Pix na chave. Na maquininha (Ton/PagBank) o Pix custa 0,99%."],
-      ["Débito na maquininha", "Mercado Pago — 0,99%", "Hoje paga 1,45% (Visa/MC) e 2,64% (Elo) na Ton. Confirmar a taxa do Mercado Pago para Elo/Amex."],
-      ["Débito pelo celular", "PagBank Tap On — 0,88%", "Mais barato de todos, mas exige usar o celular como maquininha e mais uma conta para conciliar."],
-      ["Crédito à vista", "Mercado Pago — 3,05%", "Hoje paga 3,51% na Ton. PagBank Tap On (3,14%) também é mais barato que a Ton."],
-      ["Crédito 2x a 4x", "Mercado Pago — 4,40% a 6,10%", "Ton cobra 6,99% a 7,99% (Visa/MC). Pouco usado na Santa Patinha, mas a diferença por venda é grande."],
-      ["Crédito 5x a 18x", "Inconclusivo", "Ton não informou; PagBank depende de como entra o acréscimo de 2,99% ao mês."],
-      ["Recebimento do dinheiro", "Mercado Pago / PagBank — na hora", "Ton: próximo dia útil. Receber na hora ajuda o caixa, mas o ganho real é pequeno com o volume atual."],
+      ["Pix", "Pix na chave ou na Point do Mercado Pago — 0%", "Os dois são sem taxa. Ton e PagBank cobram 0,99% no Pix pela maquininha."],
+      ["Débito na maquininha", "Mercado Pago — 0,99% (em uso)", "Na Ton era 1,45% (Visa/MC) e 2,64% (Elo). A tabela pública do Mercado Pago é 1,99%: manter a proposta negociada."],
+      ["Débito pelo celular", "PagBank Tap On — 0,88%", "Só 0,11 ponto abaixo do Mercado Pago — não compensa abrir mais uma conta para conciliar."],
+      ["Crédito à vista", "Mercado Pago — 3,05% (em uso)", "Na Ton era 3,51%. PagBank Tap On cobra 3,14%; a tabela pública do Mercado Pago na hora é 4,98%."],
+      ["Crédito 2x a 12x", "Mercado Pago — 4,40% a 13,50%", "Ton cobrava 6,99% a 7,99% de 2x a 4x (Visa/MC). Pouco usado na Santa Patinha."],
+      ["Recebimento do dinheiro", "Mercado Pago — na hora", "Ton pagava no próximo dia útil."],
     ];
     document.getElementById("taxas-recomendacao").innerHTML =
       "<thead><tr><th class=\"col-label\">Modalidade</th><th>Compensa mais</th><th>Por quê / observação</th></tr></thead><tbody>" +
@@ -2382,12 +2478,12 @@ function initDashboard(DATA) {
 
     // Checklist
     var chk = [
-      "<b>Mercado Pago:</b> qual é o faturamento mínimo da proposta e em que condição as taxas podem ser reajustadas; taxa de débito e crédito para <b>Elo e Amex</b>; custo (compra ou aluguel) da maquininha Point.",
-      "<b>PagBank:</b> como funciona o acréscimo de <b>2,99% ao mês</b> no parcelado (por parcela? sobre o total?) e qual o custo final de 2x a 4x; prazo do crédito digitado (30 dias).",
-      "<b>Ton:</b> pedir a tabela completa (5x a 18x) e usar a proposta do Mercado Pago para <b>negociar</b> — se a Ton baixar para perto de 3,05% / 0,99%, dá para economizar sem trocar de maquininha.",
-      "<b>Operação:</b> usar mais de uma maquininha divide o dinheiro em contas diferentes e dá mais trabalho para conciliar; o Pix direto na chave continua sendo o mais barato.",
-      "<b>App:</b> registrar a forma de pagamento correta em toda venda (cartão, Pix, dinheiro) — hoje o extrato mostra mais vendas no cartão do que o App.",
-      "<b>Antes de decidir:</b> refazer esta simulação com 2–3 meses de volume real (esta aba se atualiza sozinha a cada mês) e com as taxas confirmadas por escrito.",
+      "<b>Mercado Pago:</b> guardar a proposta por escrito (débito 0,99%, crédito 3,05%, Pix 0%) e saber em que condição ela pode ser revista (faturamento mínimo?). Se a taxa medida mudar, o card do topo e o relatório do mês avisam.",
+      "<b>Elo e Amex:</b> confirmar se pagam a mesma taxa no Mercado Pago (na Ton o Elo era bem mais caro).",
+      "<b>Ton:</b> se a maquininha não for mais usada, conferir se há algum custo e devolvê-la; deixar o saldo da conta Stone só para o que ainda passa por lá.",
+      "<b>Operação:</b> concentrar as vendas no Mercado Pago e no Pix — uma maquininha só facilita a conciliação.",
+      "<b>App:</b> registrar a forma de pagamento correta em toda venda (cartão, Pix, dinheiro) — o extrato mostra mais vendas no cartão do que o App.",
+      "<b>Acompanhamento:</b> a cada fechamento esta aba recalcula as taxas pelos recebimentos do mês, sem precisar mexer em nada.",
     ];
     document.getElementById("taxas-checklist").innerHTML = chk.map(function (c) { return "<li>" + c + "</li>"; }).join("");
   };
