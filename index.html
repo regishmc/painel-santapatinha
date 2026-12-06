@@ -828,7 +828,7 @@ h1, h2, h3, h4, p { margin: 0; }
   <div class="kpi-grid" id="taxas-kpis"></div>
 
   <div class="card chart-card taxas-card">
-    <h3>Comparativo das propostas</h3>
+    <h3>Mercado Pago (em uso) × Ton (anterior) × PagBank</h3>
     <p class="subtitle">Taxa sobre o valor da venda. <b>Em destaque</b> a menor de cada linha. A última coluna é a taxa que a Santa Patinha <b>paga hoje</b> no Mercado Pago, medida nos extratos do último mês.</p>
     <div class="table-scroll-x"><table class="dre-table taxas-table" id="taxas-comparativo"></table></div>
     <div class="chart-box" id="taxas-chart"></div>
@@ -2162,7 +2162,7 @@ function initDashboard(DATA) {
   // --- Aba "Taxas Maquininha" ---
   // Propostas (prints enviados pela cliente em 11/2026). null = nao informado / nao comparavel.
   var PROPOSTAS = {
-    colunas: ["Mercado Pago", "Ton Visa/MC", "Ton Elo/Amex", "PagBank maquininha", "PagBank Tap On"],
+    colunas: ["Mercado Pago (em uso)", "Ton Visa/MC (anterior)", "Ton Elo/Amex (anterior)", "PagBank maquininha", "PagBank Tap On"],
     linhas: [
       ["Débito", [0.99, 1.45, 2.64, 2.98, 0.88]],
       ["Crédito 1x", [3.05, 3.51, 4.70, 4.99, 3.14]],
@@ -2358,14 +2358,14 @@ function initDashboard(DATA) {
 
     // Tabela comparativa + coluna "praticada hoje"
     var tbl = "<thead><tr><th class=\"col-label\">Modalidade</th>" + PROPOSTAS.colunas.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
-      "<th>Praticada hoje (" + planoAtual + ")</th></tr></thead><tbody>";
+      "<th>Praticada hoje — " + planoAtual + " (medida em " + monthLabelShort(ult) + ")</th></tr></thead><tbody>";
     PROPOSTAS.linhas.forEach(function (l) {
       var vals = l[1], min = Math.min.apply(null, vals.filter(function (v) { return v !== null; }));
       tbl += "<tr><td class=\"col-label\">" + l[0] + "</td>" + vals.map(function (v) {
         return v === null ? '<td class="num taxa-nd">—</td>' : '<td class="num' + (v === min ? " taxa-melhor" : "") + '">' + pctBR(v) + "</td>";
       }).join("") + '<td class="num taxa-atual">' + (praticada[l[0]] !== undefined && praticada[l[0]] !== null ? pctBR(praticada[l[0]]) : "") + "</td></tr>";
     });
-    tbl += "<tr><td class=\"col-label\">Recebimento</td>" + PROPOSTAS.recebimento.map(function (r) { return '<td class="num">' + r + "</td>"; }).join("") + "<td></td></tr>";
+    tbl += "<tr><td class=\"col-label\">Recebimento</td>" + PROPOSTAS.recebimento.map(function (r) { return '<td class="num">' + r + "</td>"; }).join("") + '<td class="num taxa-atual">' + (planoAtual === "Mercado Pago" ? "Na hora" : "") + "</td></tr>";
     document.getElementById("taxas-comparativo").innerHTML = tbl + "</tbody>";
 
     // Grafico (debito, credito 1x a 4x)
@@ -2429,6 +2429,29 @@ function initDashboard(DATA) {
       var tc = taxaDe(r.cred) || 0;
       var pago = ["deb", "debElo", "cred", "credElo", "parc", "pag"].reduce(function (s, kk) { return s + r[kk].G - r[kk].R; }, 0) + (tc ? r.nao.R / (1 - tc / 100) - r.nao.R : 0);
       function cel(b) { return b.n ? pctBR(taxaDe(b)) + " <small>(" + b.n + ")</small>" : "—"; }
+      var planosMaq = Object.keys(r.porPlano).filter(function (pl) { return pl !== "PagBank"; });
+      if (planosMaq.length > 1) {
+        // Mês com troca de maquininha: uma linha por maquininha (taxas separadas) + o total do mês.
+        planosMaq.sort(function (a, b) { return (a === "Mercado Pago") - (b === "Mercado Pago"); });
+        planosMaq.forEach(function (pl) {
+          var pp = r.porPlano[pl], nPl = 0, pagoPl = 0, parcG = 0, parcR = 0, parcN = 0;
+          Object.keys(pp).forEach(function (rot) {
+            nPl += rot === "Pix na maquininha" ? 0 : pp[rot].n; pagoPl += pp[rot].G - pp[rot].R;
+            if (/^Crédito (\d+x|parcelado)$/.test(rot) && rot !== "Crédito 1x") { parcG += pp[rot].G; parcR += pp[rot].R; parcN += pp[rot].n; }
+          });
+          function c2(rot) { var b = pp[rot]; return b && b.n ? pctBR(taxaDe(b)) + " <small>(" + b.n + ")</small>" : "—"; }
+          var atual = pl === "Mercado Pago" && m === ult, cls = atual ? " taxa-atual" : "";
+          var nomePl = pl + (pl === "Mercado Pago" && r.inicioMP ? " (desde " + dataBR(r.inicioMP).slice(0, 5) + ")" : pl === "Ton" && r.inicioMP ? " (até " + dataBR(r.inicioMP).slice(0, 5) + ")" : "");
+          hist += "<tr><td class=\"col-label\">" + monthLabel(m) + "</td><td class=\"" + cls + "\">" + nomePl + (atual ? " — em uso" : "") + "</td><td class=\"num" + cls + "\">" + c2("Débito") +
+            "</td><td class=\"num" + cls + "\">" + c2("Débito Elo") + "</td><td class=\"num" + cls + "\">" + c2("Crédito 1x") + "</td><td class=\"num" + cls + "\">" +
+            (parcN ? pctBR((1 - parcR / parcG) * 100) + " <small>(" + parcN + ")</small>" : "—") + "</td><td class=\"num" + cls + "\">" + c2("Pix na maquininha") +
+            "</td><td class=\"num\">—</td><td class=\"num\">" + nPl + "</td><td class=\"num\">" + fmtBRL(Math.round(pagoPl * 100)) + "</td></tr>";
+        });
+        hist += "<tr><td class=\"col-label\">" + monthLabel(m) + "</td><td><i>total do mês</i></td><td class=\"num taxa-nd\">—</td><td class=\"num taxa-nd\">—</td><td class=\"num taxa-nd\">—</td>" +
+          "<td class=\"num taxa-nd\">—</td><td class=\"num taxa-nd\">—</td><td class=\"num\">" + cel(r.pag) + "</td><td class=\"num\">" + ident + " de " + tot +
+          "</td><td class=\"num\"><b>" + fmtBRL(Math.round(pago * 100)) + "</b></td></tr>";
+        return;
+      }
       hist += "<tr><td class=\"col-label\">" + monthLabel(m) + "</td><td>" + (Object.keys(r.planos).join(" + ") || "—") + "</td><td class=\"num\">" + cel(r.deb) +
         "</td><td class=\"num\">" + cel(r.debElo) + "</td><td class=\"num\">" + cel(r.cred) + "</td><td class=\"num\">" +
         (r.parc.n ? pctBR(taxaDe(r.parc)) + " <small>(" + r.parc.n + ")</small>" : "—") + "</td><td class=\"num\">" +
